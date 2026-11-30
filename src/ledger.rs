@@ -1,4 +1,6 @@
+use std::{error::Error, fmt::Error, io::Error};
 
+use sha2::{Digest, Sha256};
 use crate::{Params, Mode, Observes, Observe, ObserveStatus, ReportStates, ReportState};
 
 #[derive(Debug, Clone, Copy,PartialEq)]
@@ -16,14 +18,15 @@ pub enum EventType {
 
 #[derive(Debug, Clone)]
 pub struct Ledger{
-    pub events:Vec<Event>
+    pub events:Vec<Event>,
+    pub hashes:Vec<Vec<u8>>
 }
 
 impl Event {
     pub fn new(round: usize, kind:EventType) -> Self {
         Self {
             round: round,
-            kind:kind
+            kind:kind,
         }
     }
 }
@@ -31,15 +34,53 @@ impl Event {
 impl Ledger{
     pub fn new() -> Self {
         Ledger{
-            events:Vec::new()
+            events:Vec::new(),
+            hashes:Vec::new()
         }
     }
     pub fn read(&self) -> &[Event] {
         &self.events
     }
 
-    pub fn append(&mut self, event:Event) {
-        self.events.push(event)
+    pub fn append(&mut self, event:Event) ->Result<(), Error>{
+        let mut hasher = Sha256::new();
+    
+        hasher.update(event.round.to_le_bytes());
+        match event.kind {
+            EventType::Report{observer, observed} =>{
+                hasher.update(0usize.to_le_bytes());
+                hasher.update(observer.to_le_bytes());
+                hasher.update(observed.to_le_bytes());
+            },
+            EventType::Reward{who, reward} =>{
+                hasher.update(1usize.to_le_bytes());
+                hasher.update(who.to_le_bytes());
+                hasher.update(reward.to_le_bytes());
+            },
+            EventType::Judge{observer,observed,is_guilty} => {
+                hasher.update(2usize.to_le_bytes());
+                hasher.update(observer.to_le_bytes());
+                hasher.update(observed.to_le_bytes());
+                if is_guilty {
+                    hasher.update(0usize.to_le_bytes());
+                } else {
+                    hasher.update(1usize.to_le_bytes());
+                }
+            }
+        }
+        if self.events.len() == 0 {
+            hasher.update(0usize.to_le_bytes());
+        }else {
+            match self.hashes.last() {
+                Some(prev_hash) => {hasher.update(prev_hash);},
+                None => Error("Invalid Hashes")
+            }
+            
+        }
+        let hash = hasher.finalize();
+        self.events.push(event);
+        self.hashes.push(hash.to_vec());
+        Ok(())
     }
 }
 
