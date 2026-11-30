@@ -1,5 +1,3 @@
-use std::{error::Error, fmt::Error, io::Error};
-
 use sha2::{Digest, Sha256};
 use crate::{Params, Mode, Observes, Observe, ObserveStatus, ReportStates, ReportState};
 
@@ -42,7 +40,7 @@ impl Ledger{
         &self.events
     }
 
-    pub fn append(&mut self, event:Event) ->Result<(), Error>{
+    pub fn append(&mut self, event:Event) ->Result<(), String>{
         let mut hasher = Sha256::new();
     
         hasher.update(event.round.to_le_bytes());
@@ -73,7 +71,7 @@ impl Ledger{
         }else {
             match self.hashes.last() {
                 Some(prev_hash) => {hasher.update(prev_hash);},
-                None => Error("Invalid Hashes")
+                None => {return Err("Invalid Hashes".to_string());}
             }
             
         }

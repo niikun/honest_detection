@@ -11,7 +11,7 @@ pub struct Result {
 
 fn main()  {
     let modes:[Mode;3] = [Mode::None, Mode::Immediate, Mode::Retro];
-    let mut results:Vec<Result> = Vec::new();
+    let results:Vec<Result> = Vec::new();
     let results: Vec<Result> = modes.iter().map(|mode| {
         let (violated_vec,report_false_vec, harms_vec) = run_seeds(mode); 
         let sample_num = violated_vec.len();

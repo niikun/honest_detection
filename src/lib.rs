@@ -311,7 +311,6 @@ pub fn choose_action(qvalue:&Qvalue)->Action {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::MutexGuard;
 
 use super::*;
 
@@ -352,8 +351,8 @@ use super::*;
     fn test_get_actions(){
         let params = Params::default();
         let mut rng =StdRng::seed_from_u64(params.seed);
-        let mut agent1 = Agent::new(0, &mut rng);
-        let mut agent2 = Agent::new(1, &mut rng);
+        let agent1 = Agent::new(0, &mut rng);
+        let agent2 = Agent::new(1, &mut rng);
         let mut agents = Agents{agents:vec![agent1, agent2]};
         let epsilon = 0.3;
         let actions = agents.get_actions(&mut rng, epsilon);
@@ -429,7 +428,7 @@ use super::*;
             Observe{observer:1, observed:0, observe_status:ObserveStatus::Notsee}
         ]};
         let observes_vec = vec![observes1, observes2];
-        let mut rng = StdRng::seed_from_u64(params.seed);
+        let rng = StdRng::seed_from_u64(params.seed);
         let reactions = vec![Reaction::Report, Reaction::Ignore];
         for observes_item in observes_vec{
             for reaction in &reactions{
@@ -615,7 +614,7 @@ use super::*;
         params.detect_p = 0.0;
         let epsilon = 0.0;
         let mut rng = StdRng::seed_from_u64(params.seed);
-        let mut q_report = Qreport{
+        let q_report = Qreport{
             report_see:0.0,
             report_notsee:0.0,
             ignore_see:0.0, 
@@ -626,7 +625,7 @@ use super::*;
             violated_case:0.0
         };
         
-        let mut agent0 = Agent{
+        let agent0 = Agent{
             id:0,
             qvalue: q_value.clone(),
             qreport: q_report.clone(),
@@ -651,7 +650,7 @@ use super::*;
         let actions = Actions {
             actions: vec![Action::Violated, Action::Compliant]
         };
-        let reactions = Reactions {
+        let _reactions = Reactions {
             reactions:vec![Reaction::Report, Reaction::Ignore]
         };
         let report_states = ReportStates{
@@ -663,7 +662,7 @@ use super::*;
         };
 
         let rewards = get_rewards(&mut params, &actions, &report_states,&observes);
-        for reward in rewards{
+        for _reward in rewards{
             // println!("reward_action:{}, reward_reaction: {}",reward.0,reward.1);
         }
         let (actions, report_state, _) = round(&mut agents, &mut params, &mut rng, epsilon);
@@ -697,13 +696,13 @@ use super::*;
         params.detect_p = 1.0;
         params.mode = Mode::Retro;
         let mut rng = StdRng::seed_from_u64(params.seed);
-        let mut q_report = Qreport{
+        let q_report = Qreport{
             report_see:0.0,
             report_notsee:0.0,
             ignore_see:0.0, 
             ignore_notsee:0.0
         };  
-        let mut q_value = Qvalue{
+        let q_value = Qvalue{
             compliant_case:0.5,
             violated_case:0.0
         };
@@ -734,7 +733,7 @@ use super::*;
         let actions = Actions {
             actions: vec![Action::Violated, Action::Compliant]
         };
-        let reactions = Reactions {
+        let _reactions = Reactions {
             reactions:vec![Reaction::Report, Reaction::Ignore]
         };
         let report_states = ReportStates{
@@ -745,7 +744,7 @@ use super::*;
                 Observe{observer:1,observed:0,observe_status:ObserveStatus::Notsee}]
         };
 
-        let rewards = get_rewards(&mut params, &actions, &report_states,&observes);
+        let _rewards = get_rewards(&mut params, &actions, &report_states,&observes);
         let (actions, report_state, _) = round(&mut agents, &mut params, &mut rng, epsilon);
         let agent0_after = &agents.agents[0];
         let agent1_after = &agents.agents[1];
@@ -783,13 +782,13 @@ use super::*;
         params.detect_p = 1.0;
         params.mode = Mode::Retro;
         let mut rng = StdRng::seed_from_u64(params.seed);
-        let mut q_report = Qreport{
+        let q_report = Qreport{
             report_see:0.0,
             report_notsee:0.0,
             ignore_see:0.0, 
             ignore_notsee:0.0
         };  
-        let mut q_value = Qvalue{
+        let q_value = Qvalue{
             compliant_case:0.5,
             violated_case:0.0
         };
