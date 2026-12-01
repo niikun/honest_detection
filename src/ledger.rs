@@ -39,10 +39,8 @@ impl Ledger{
     pub fn read(&self) -> &[Event] {
         &self.events
     }
-
-    pub fn append(&mut self, event:Event) ->Result<(), String>{
+    pub fn hash(&self,event:Event, prev_hash:Vec<u8>) -> Vec<u8>{
         let mut hasher = Sha256::new();
-    
         hasher.update(event.round.to_le_bytes());
         match event.kind {
             EventType::Report{observer, observed} =>{
@@ -66,20 +64,42 @@ impl Ledger{
                 }
             }
         }
-        if self.events.len() == 0 {
-            hasher.update(0usize.to_le_bytes());
-        }else {
-            match self.hashes.last() {
-                Some(prev_hash) => {hasher.update(prev_hash);},
-                None => {return Err("Invalid Hashes".to_string());}
-            }
-            
-        }
-        let hash = hasher.finalize();
-        self.events.push(event);
-        self.hashes.push(hash.to_vec());
-        Ok(())
+        hasher.update(prev_hash);
+        let hash = hasher.finalize();  
+        hash.to_vec()
     }
+
+    pub fn append(&mut self, event:Event) {
+        let mut prev_hash:Vec<u8>= 0usize.to_le_bytes().to_vec();
+        if self.hashes.len() > 0 {
+                prev_hash = self.hashes.last().unwrap().clone();
+        }            
+        let hash = self.hash(event, prev_hash);
+              
+        self.events.push(event);
+        self.hashes.push(hash);
+    }
+
+    pub fn verify_chain(&self) -> (Option<usize>, bool) {
+        let mut prev_hash:Vec<u8> = 0usize.to_le_bytes().to_vec();
+        let mut is_valid = false;
+        let mut error_index:Option<usize> = None;
+        let length = self.events.len();
+        for (i, event) in self.events.iter().enumerate() {
+            let hash = self.hash(*event, prev_hash.clone());
+            if i == length -1 {
+                if hash == self.hashes[i-1]{
+                    is_valid = true;
+                }
+            }else if hash != self.hashes[i] {
+                error_index = Some(i);
+                prev_hash = hash;
+            } else {
+                prev_hash = hash;
+            }
+        }
+        (error_index, is_valid)
+    }   
 }
 
 #[derive(Clone, Debug)]

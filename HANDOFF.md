@@ -1,6 +1,6 @@
 # honest_detection 学習ハンドオフ
 
-作成: 2026-10-28 / 最終更新: 2026-11-30
+作成: 2026-10-28 / 最終更新: 2026-12-01
 目的: 検知共有×評判ネットワークのシミュレーションを**一から作り**、Rust（型・所有権・テスト）と設計力を身につける。最終的に Axum API + Lovable(React) まで（期限 2026-12-31）。
 関連: 秘書ノート `topics/verifiable-detection-reward-network.md`（構想）/ `topics/honest-detection-rust-api-roadmap.md`（ロードマップ）
 
@@ -281,10 +281,18 @@
   - 済: `test_run_n` が retro なのに none の期待値（違反率 0.95〜1.0）だった → retro の実測（2.2〜5.1%）に合わせて 0.01〜0.1 に
   - 気になる点（未対応・任意）: ①`usize` の `to_le_bytes()` はマシンで長さが変わる（64bit で8、32bit で4バイト）→ `as u64` にすると保存した台帳を別のマシンでも確かめられる ②`bool` を `0usize`/`1usize` にしている（`u8` で足りる）。`is_guilty = true` が 0 なのは逆に見える ③最初の1件の「直前」は `0usize`（8バイト）で、11/27 の決定④（`[0u8; 32]`）と違う（動きは決まっているので害はない）④`events.len() == 0` の分岐をやめて `hashes.last()` の `None` を「最初の1件」とすれば `Err` の道が消え、`Result` も不要になる（本人は `Result` を残す判断）⑤[ledger.rs:211] のテストの `ledger.append(e)` に `.unwrap()` が無く警告
   - 教わったこと: `to_le_bytes()`（le/be/ne、型で長さが決まる、`usize` は環境依存）、`Result` の書き方（`Ok`/`Err`、途中で返すのは `return Err(..)`、`Error` 名の衝突）
+  - コミット・push 済み（`364159a`・`f392a39`）
+- 2026-12-01: **`hash` を切り出し、`verify_chain` を書きかけ**（`cargo test` 24件成功。`src/ledger.rs`・`src/experiment.rs` は未コミット。**`verify_chain` のテストはまだ無い**）
+  - 決まったこと: ①**確かめるメソッドは控えのハッシュ（外の誰かが持つ最後のハッシュ）を受け取り、`(Option<usize>, bool)` を返す**。`Option<usize>` ＝保存された `hashes` と作り直したハッシュが最初に食い違った件数、`bool` ＝作り直した最後のハッシュが控えと一致したか。4通り: `(None, true)` 書き換えなし／`(Some(k), false)` `event[k]` を書き換え・`hashes` はそのまま／`(None, false)` `events` も `hashes` も全部作り直し（控えでしか気づけない）／`(Some(k), true)` `hashes[k]` だけ書き換え（`events` は元のまま）②名前は `prove`（証明を**作る**側の言葉）ではなく `verify_chain`（`Verify` トレイトと紛れない）③**作り直すときの直前のハッシュは、保存された `hashes[k-1]` ではなく自分で作り直した1つ前の値**（保存された方を使うと書き換えた人の値を信じることになる）④**`hash(event, prev_hash) -> Vec<u8>`** に切り出し、`append` と `verify_chain` が同じ計算を使う（`finalize` まで `hash` の中。「直前を足して finalize」が2か所に分かれると順番の食い違いが起きる。11/26 の報酬の式と同じ話）
+  - 済: `hash` は引数の `prev_hash` だけを使う（`self.hashes.last()` を中で読むのをやめた）→ `None` の道が消え、**`append` は `Result` を返さなくなった**（呼ぶ側の `.unwrap()` も不要に）
+  - つまずきと解決: ①`?` が `&str` を `std::fmt::Error`（IDE が自動で `use` した書式化用のエラー）に変換できず `E0277`。`?` は `From` で戻り値のエラー型に変換する ②`hash` に `prev_hash` を引数で渡したのに、中の `match self.hashes.last()` の `Some(prev_hash)` が引数を**シャドーイング**して無視していた（テストは `append` 経由だと同じ値なので通ってしまう）③戻り値の型 `Sha256::Hasher` は無い（hasher の型は `Sha256` そのもの）④`for ... enumerate() {}` の `{}` でループ本体が空になり、`i` / `event` がスコープ外で `E0425` ⑤`self::hash` はモジュールのパス。メソッドは `self.hash(...)`
+  - **今の `verify_chain` の問題（未修正）**: ①控えのハッシュを引数で受け取っておらず、最後の1件を保存された `self.hashes[i-1]`（しかも1つ前）と比べている ②`error_index` が後の周で上書きされる（下の問い）③最後の1件は保存された `hashes` と比べていない
+  - 任意: `hash` の `&self` は使っていないので外せる
 - 次の一歩（フェーズA ハッシュチェーン）:
-  1. `git add` / `commit` / `push`（本人）
-  2. **答えかけの問い**: 先頭からたどって確かめるメソッドは、何を受け取って何を返すか
-  3. そのテスト（1件書き換えたら食い違うこと）。テストでどう書き換えるか（`mod tests` は同じモジュールの中なので非公開フィールドにも触れる）
+  1. **答えかけの問い**: 100件の台帳で `event[5]` だけを書き換え（`hashes` はそのまま）、ループが終わったとき `error_index` は `Some(5)` になるか？ 5・6・7件目で `prev_hash` に何が入るか追う
+  2. `verify_chain` に控えのハッシュの引数を足し、最後は控えと比べる
+  3. テスト: 上の4通りそれぞれ（`mod tests` は同じモジュールの中なので非公開フィールドにも触れて書き換えられる）
+  4. `git add` / `commit` / `push`（本人）
   - **注意**: 今の `Ledger` は `pub events` / `pub hashes` になっている。外から書き換えられると 11/19 の「書き換えられない台帳」が崩れるので、`pub` を外すか確認する
   - （任意）評判を `Judge` から数えるなら、台帳に `Reward` を書く意味は何か（11/17 の決定7の照合用？）
   - 任意: `make_reward_event` の `zip` の前に長さの `assert_eq!`。`run` の `ledger.append` の `zip` の前に `reports.len() == judges.len()` の `assert_eq!`（`Report` 1件につき `Judge` 1件）。`Judge.is_guilty` と `ReportState` の一致の `assert!`（11/26 後半、`Verify` を差し替える時の備え）

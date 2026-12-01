@@ -28,10 +28,10 @@ pub fn run(mode:&Mode, seed:u64) ->(Agents, Vec<Actions>, Vec<ReportStates>, Led
         let judges:Vec<Event> = make_judge_event(&reports, &all_observes);
         let rewards:Vec<Event> = make_reward_event(i, &rewards, &report_states);
         for (report, judge) in  reports.iter().zip(judges.iter()){
-                ledger.append(*report).unwrap();
-                ledger.append(*judge).unwrap();
+                ledger.append(*report);
+                ledger.append(*judge);
         }
-        rewards.iter().for_each(|reward| ledger.append(*reward).unwrap());        
+        rewards.iter().for_each(|reward| ledger.append(*reward));        
         if i >= ((params.epochs as f64) * 0.8) as usize{
             all_actions.push(actions);
             all_report_states.push(report_states);
