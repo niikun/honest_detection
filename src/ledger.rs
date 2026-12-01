@@ -80,20 +80,25 @@ impl Ledger{
         self.hashes.push(hash);
     }
 
-    pub fn verify_chain(&self) -> (Option<usize>, bool) {
+    pub fn verify_chain(&self, hash_record:&Vec<u8>) -> (Option<usize>, bool) {
         let mut prev_hash:Vec<u8> = 0usize.to_le_bytes().to_vec();
+        let mut is_checked = false;
         let mut is_valid = false;
         let mut error_index:Option<usize> = None;
         let length = self.events.len();
         for (i, event) in self.events.iter().enumerate() {
             let hash = self.hash(*event, prev_hash.clone());
             if i == length -1 {
-                if hash == self.hashes[i-1]{
+                if hash == *hash_record {
                     is_valid = true;
+                } 
+                if hash != self.hashes[i] && !is_checked {
+                    error_index = Some(i);
                 }
-            }else if hash != self.hashes[i] {
+            }else if hash != self.hashes[i]  && ! is_checked{
                 error_index = Some(i);
                 prev_hash = hash;
+                is_checked = true;
             } else {
                 prev_hash = hash;
             }
@@ -366,5 +371,49 @@ mod tests{
             Event::new(0, EventType::Judge{observer: 1, observed: 0, is_guilty: false}),
         ];
         assert_eq!(results, expected);
+    }
+    #[test]
+    fn test_verify_chain_99(){
+        let mut ledger = Ledger::new();
+        for i in 0..10{
+            for j in 0..10{
+                let event = Event::new(i, EventType::Report{observer:j,observed:9-j});
+                ledger.append(event);
+            }
+        }
+        let hash_record = ledger.hashes.last().unwrap().clone();
+        ledger.hashes[99] = (&[0u8;32]).to_vec();
+        let result = ledger.verify_chain(&hash_record);
+        assert_eq!(result,(Some(99),true));
+    }
+
+        #[test]
+    fn test_verify_chain_05(){
+        let mut ledger = Ledger::new();
+        for i in 0..10{
+            for j in 0..10{
+                let event = Event::new(i, EventType::Report{observer:j,observed:9-j});
+                ledger.append(event);
+            }
+        }
+        let hash_record = ledger.hashes.last().unwrap().clone();
+        ledger.hashes[5] = (&[0u8;32]).to_vec();
+        let result = ledger.verify_chain(&hash_record);
+        assert_eq!(result,(Some(5),true));
+    }
+
+            #[test]
+    fn test_verify_chain_event05(){
+        let mut ledger = Ledger::new();
+        for i in 0..10{
+            for j in 0..10{
+                let event = Event::new(i, EventType::Report{observer:j,observed:9-j});
+                ledger.append(event);
+            }
+        }
+        let hash_record = ledger.hashes.last().unwrap().clone();
+        ledger.events[5] = Event::new(0, EventType::Judge { observer: 0, observed: 1, is_guilty:true });
+        let result = ledger.verify_chain(&hash_record);
+        assert_eq!(result,(Some(5),false));
     }
 }
