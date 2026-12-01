@@ -16,8 +16,8 @@ pub enum EventType {
 
 #[derive(Debug, Clone)]
 pub struct Ledger{
-    pub events:Vec<Event>,
-    pub hashes:Vec<Vec<u8>>
+    events:Vec<Event>,
+    hashes:Vec<Vec<u8>>
 }
 
 impl Event {
