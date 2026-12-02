@@ -460,12 +460,16 @@ mod tests{
     #[test]
     fn test_reputation_verify(){
         let mut params = Params::default();
-        params.epochs = 1;
+        params.epochs = 3;
         params.n = 4;
         let event0 :Event = Event::new(0, EventType::Judge { observer: 0, observed: 2, is_guilty: true });
         let event1 :Event = Event::new(0, EventType::Judge { observer: 1, observed: 2, is_guilty: true });
         let event2 :Event = Event::new(0, EventType::Judge { observer: 3, observed: 0, is_guilty: false });
-        let events = vec![event0, event1, event2];
+        let event3 = Event::new(1,EventType::Judge { observer: 1, observed: 2, is_guilty: true });
+        let event4 = Event::new(2,EventType::Judge { observer: 3, observed: 2, is_guilty: true });
+        let event5 :Event = Event::new(2, EventType::Judge { observer: 3, observed: 0, is_guilty: false });
+
+        let events = vec![event0, event1, event2,event3, event4, event5];
         let ledger = Ledger {
             events: events,
             hashes: vec![]
@@ -475,11 +479,11 @@ mod tests{
     
         assert_eq!(reputation.guilty_counts[0], 0);
         assert_eq!(reputation.guilty_counts[1], 0);
-        assert_eq!(reputation.guilty_counts[2], 1);
+        assert_eq!(reputation.guilty_counts[2], 3);
         assert_eq!(reputation.guilty_counts[3], 0);
         assert_eq!(reputation.false_report_counts[0], 0);
         assert_eq!(reputation.false_report_counts[1], 0);
         assert_eq!(reputation.false_report_counts[2], 0);
-        assert_eq!(reputation.false_report_counts[3], 1);
+        assert_eq!(reputation.false_report_counts[3], 2);
     }
 }
