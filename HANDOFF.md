@@ -1,6 +1,6 @@
 # honest_detection 学習ハンドオフ
 
-作成: 2026-10-28 / 最終更新: 2026-12-01
+作成: 2026-10-28 / 最終更新: 2026-12-02
 目的: 検知共有×評判ネットワークのシミュレーションを**一から作り**、Rust（型・所有権・テスト）と設計力を身につける。最終的に Axum API + Lovable(React) まで（期限 2026-12-31）。
 関連: 秘書ノート `topics/verifiable-detection-reward-network.md`（構想）/ `topics/honest-detection-rust-api-roadmap.md`（ロードマップ）
 
@@ -294,10 +294,16 @@
   - テスト済み（3通り）: `test_verify_chain_99`（`hashes[99]` を `[0u8;32]` に → `(Some(99), true)`）、`test_verify_chain_05`（`hashes[5]` → `(Some(5), true)`）、`test_verify_chain_event05`（`events[5]` を Judge に → `(Some(5), false)`）。控えは書き換える**前**に `hashes.last().unwrap().clone()` で取る
   - つまずき: `#[should_panic]` は panic を確かめる属性。`verify_chain` は panic せず値を返すので `assert_eq!` で比べる
   - 任意: `test_verify_chain_99` などの `j` 未使用の警告は解消済みか確認。`(&[0u8;32]).to_vec()` は `vec![0u8; 32]` と書ける。`#[test]` の字下げのずれ
-- 次の一歩（フェーズA ハッシュチェーン）:
-  1. `git add` / `commit` / `push`（本人）
-  2. ~~`pub` を外すか~~ → 外す（12/1。確認したらすでに外れていた。`ledger.rs` の外から直接さわる箇所もなし）→ **フェーズA 完了**
-  3. **フェーズB（評判）の最初の問い**: 評判は「台帳の検証済みイベントだけから計算する」（10/28 の決定）。どの `Event` の何を数えると、エージェントの評判になるか
+- 2026-12-02: **フェーズA 完了。フェーズB（評判）に着手し、`Reputation::verify` とテスト1件まで**（`cargo test` 28件成功。`src/ledger.rs` は未コミット）
+  - 決まったこと（紙の設計）: ①評判は `Judge` だけから数える（11/27 の決定のまま）②**1つの数字にまとめず、2つ持つ**（まとめるには「犯罪歴1回は虚言癖何回分か」の重みが要り、決めた時点で元の情報が消える。あとから合成できる。API・画面でも両方見せられる）③関数は `&Ledger` と人数を受け取って全員分を返す。**台帳に一度も出てこない人（通報も被通報もなし）は台帳だけでは存在が分からないので、人数 `n` が要る**（`params.n`）④名前は `Reputation`（標準・既存コードと衝突なし）。フィールドは数えているものそのままの名前（`guilty_counts` / `false_report_counts`、型は `usize`）。意味づけ（重み）は後で
+  - 済: `Reputation { guilty_counts: Vec<usize>, false_report_counts: Vec<usize> }`（添字がエージェント番号）と `Reputation::new(&Params)`、`verify(&mut self, &Ledger, &Params)`。犯罪歴の重複除去は**ラウンド × エージェントの `bool` の表**をループの前に作って覚える（11/25 の `is_checked` と同じ落とし穴を避けた）。テスト `test_reputation_verify`（0・1 が 2 を本物と通報、3 が 0 を偽通報、`epochs = 1`、`n = 4`）
+  - つまずきと解決: ①最初の版は `Params::default()` から人数を取り、`&mut self` を使わず、`is_guilty` の重複除去もなかった → `&Params` を受け取る形に ②**`{` `}` のずれで `false_report_counts` を増やす `if !is_guilty` が `if is_guilty && ...` の中に入り、一度も増えなかった**（`cargo test` は27件成功のまま。テストが無いと見えない。罰0件・罰2件のときと同じ）
+  - 残る穴: テストは `epochs = 1` なので `(round, observed)` の **`round` の部分が確かめられていない**（`observed` だけで重複除去していても通る）。別ラウンドで同じ人が本物と通報されたら2回と数える場面（11/25 の罰と同じ）を足す
+  - 任意: `let mut is_guilty = vec![...]` の `mut` は不要。外側の `is_guilty`（`Vec<bool>`）と `match` の中の `is_guilty`（`Judge` のフィールド）が同名で読み違えやすい
+- 次の一歩（フェーズB 評判）:
+  1. **答えかけの問い**: 別ラウンドの同じ人の犯罪を2回と数えることを確かめるには、テストにどんな `Event` を足し、`guilty_counts[2]` の期待値を何にするか。`params.epochs` も合わせて変えるか
+  2. `git add` / `commit` / `push`（本人）
+  3. `Reputation` を `run` につなぐか、先に別の使い道（`Ledger` を読んで評判を作る口）を決めるか。つなぎ方の最初の問い: 評判は**いつ**計算するか（毎ラウンドか、最後に1回か）
   - 飛ばした（2026-12-01 本人の判断）: 残りのテスト2通り（書き換えなし `(None, true)`／全部作り直し `(None, false)`）。戻るなら「`events` も `hashes` も矛盾なく作り直された台帳をテストでどう用意するか」から
   - （任意）評判を `Judge` から数えるなら、台帳に `Reward` を書く意味は何か（11/17 の決定7の照合用？）
   - 任意: `make_reward_event` の `zip` の前に長さの `assert_eq!`。`run` の `ledger.append` の `zip` の前に `reports.len() == judges.len()` の `assert_eq!`（`Report` 1件につき `Judge` 1件）。`Judge.is_guilty` と `ReportState` の一致の `assert!`（11/26 後半、`Verify` を差し替える時の備え）

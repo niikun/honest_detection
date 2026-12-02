@@ -203,7 +203,46 @@ pub fn make_reward_event(round:usize, report_rewards:&Vec<(f64, f64)>, report_st
         }
     }
     results
-}    
+}
+
+#[derive(Debug, Clone)]
+pub struct Reputation {
+    pub guilty_counts:Vec<usize>,
+    pub false_report_counts:Vec<usize>
+}
+
+impl Reputation {
+    pub fn new(params:&Params) -> Self{
+        let num_agents = params.n;
+        Reputation {
+            guilty_counts: vec![0usize;num_agents],
+            false_report_counts: vec![0usize;num_agents]
+        }
+    }
+
+    pub fn verify(&mut self, ledger: &Ledger,params:&Params)  {
+        let rounds = params.epochs;
+        let num_agents = params.n;
+        let is_guilty = vec![false;num_agents];
+        let mut is_guilties = vec![is_guilty;rounds];
+
+        ledger.events.iter()
+                .for_each(|event| {
+                    match event.kind {
+                        EventType::Judge {observer,observed, is_guilty} => {
+                            if is_guilty && !is_guilties[event.round][observed] {
+                                self.guilty_counts[observed] += 1;
+                                is_guilties[event.round][observed] = true;
+                            }
+                            if !is_guilty {
+                                self.false_report_counts[observer] += 1;
+                            }
+                        },
+                        _ => {}
+                    }
+                });
+    }
+}
 
 #[cfg(test)]
 mod tests{
@@ -316,7 +355,7 @@ mod tests{
         assert_eq!(events, expected);
     }
     #[test]
-    fn test_make_rewardevent(){
+    fn test_make_reward_event(){
         let mut params = Params::default();
         let round = 0;
         params.mode = Mode::Retro;
@@ -402,7 +441,7 @@ mod tests{
         assert_eq!(result,(Some(5),true));
     }
 
-            #[test]
+    #[test]
     fn test_verify_chain_event05(){
         let mut ledger = Ledger::new();
         for i in 0..10{
@@ -415,5 +454,32 @@ mod tests{
         ledger.events[5] = Event::new(0, EventType::Judge { observer: 0, observed: 1, is_guilty:true });
         let result = ledger.verify_chain(&hash_record);
         assert_eq!(result,(Some(5),false));
+    }
+
+    
+    #[test]
+    fn test_reputation_verify(){
+        let mut params = Params::default();
+        params.epochs = 1;
+        params.n = 4;
+        let event0 :Event = Event::new(0, EventType::Judge { observer: 0, observed: 2, is_guilty: true });
+        let event1 :Event = Event::new(0, EventType::Judge { observer: 1, observed: 2, is_guilty: true });
+        let event2 :Event = Event::new(0, EventType::Judge { observer: 3, observed: 0, is_guilty: false });
+        let events = vec![event0, event1, event2];
+        let ledger = Ledger {
+            events: events,
+            hashes: vec![]
+        };
+        let mut reputation = Reputation::new(&params);
+        reputation.verify(&ledger, &params);
+    
+        assert_eq!(reputation.guilty_counts[0], 0);
+        assert_eq!(reputation.guilty_counts[1], 0);
+        assert_eq!(reputation.guilty_counts[2], 1);
+        assert_eq!(reputation.guilty_counts[3], 0);
+        assert_eq!(reputation.false_report_counts[0], 0);
+        assert_eq!(reputation.false_report_counts[1], 0);
+        assert_eq!(reputation.false_report_counts[2], 0);
+        assert_eq!(reputation.false_report_counts[3], 1);
     }
 }
