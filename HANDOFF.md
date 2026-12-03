@@ -306,8 +306,13 @@
   - 出力と表の突き合わせ: immediate で `false_report_counts` が約10倍（1450〜1520 vs none の130〜160）。`report_false_rate`（0.498 vs 0.012）と同じ向き。台帳から数えた値とシミュレーションの値が整合しており、`verify` は信用してよい
   - **答えかけの問い（未修正の誤り）**: `main` の `sum_guilty_count` / `sum_false_report_count` は、20冊分を足して `n * epochs` で割っていて、**シード数（20）で割っていない**。1人・1ラウンドあたりの偽通報は最大1なのに immediate が 9.86（20で割ると 0.49 で `report_false_rate` の 0.498 とほぼ一致）。足している台帳の数と割っている数を見比べる
   - 残る点: ①`run_seeds` が中で `Params::default()` を作り、`main` も別の `Params::default()`（`n` や `epochs` を変えると食い違う。11/16 と同じ落とし穴。`run_seeds` が `&Params` を受け取れば解決）②`main` の `let mut params` の `mut` は不要 ③`Result` 構造体のフィールドが読まれず警告（`println!` のみ）
+- 2026-12-03（後半）: **`observed_counts`（通報された回数。ラウンド×人で1回）を足し、`main` を「通報された中で本物だった割合」に直した**（`cargo test` 28件成功。`src/ledger.rs`・`src/main.rs` は未コミット。`observed_counts` のテストはまだ無い）
+  - 気づいたこと: `guilty_counts` は「通報されて本物と判定された回数」。通報が少ないと小さくなるので、数字だけでは「違反していない」と「通報されていない」を区別できない（台帳の外は評判に入らない）。台帳全体の `Judge` 数で割ると全員の平均になり、3条件の差が消える（0.044 / 0.038 / 0.035）。分母は**人ごと**の `observed` の件数
+  - 結果（通報された中で本物だった割合、通報された人だけの平均）: None 0.45 / Immediate 0.47 / Retro 0.39。**3条件でほぼ同じ**。`false_report_counts`（1人あたり）は None 138 / Immediate 1479 / Retro 223
+  - つまずき: ①`vec![is_guilty; rounds]` を2回書いて `is_guilty` が move 済み（偽通報の表は `is_false_reported` を渡す）②`main.rs` の書きかけ（`let` だけの行、未宣言の `guilty_counts`）はClaudeが直した
+  - **保留（本流ではない、12/3 本人の判断）**: 割合が3条件でほぼ同じ理由。調べた結果だけ残す: `is_guilty` は「通報者が実際に見た（`See`＝相手が違反かつ `detect_p` に当たった）」。None・Immediate は通報が見たかどうかと無関係で、割合 ≈ 0.97×0.5 ≈ 0.49（実測 0.48/0.49）。Retro は探索（ε）の偽通報が残り 0.41（概算）。末尾20%に絞っても同じ。再開するなら `false_report_counts` を割る分母（偽通報は通報した側の数）から
 - 次の一歩（フェーズB 評判）:
-  1. 上の「答えかけの問い」に答える（シード数で割る）→ 直したら none / immediate / retro で 犯罪歴・虚言癖の値を見比べて、`Note.md` ではなく HANDOFF に1〜2行の考察（retro は違反が減るのに、犯罪歴はどうなっているか）
+  1. 12/3 前半の「シード数で割る」は `main` を `sample_num` で割る形に直した。→ 直したら none / immediate / retro で 犯罪歴・虚言癖の値を見比べて、`Note.md` ではなく HANDOFF に1〜2行の考察（retro は違反が減るのに、犯罪歴はどうなっているか）
   2. `run_seeds` に `&Params` を渡す（任意・食い違い防止）
   3. `git add` / `commit` / `push`（本人）
   4. その先: 評判を使う口（重みを決めて1つにまとめるか、API で2つのまま返すか）→ Axum の最初の口（フェーズC）

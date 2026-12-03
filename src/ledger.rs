@@ -208,7 +208,8 @@ pub fn make_reward_event(round:usize, report_rewards:&Vec<(f64, f64)>, report_st
 #[derive(Debug, Clone)]
 pub struct Reputation {
     pub guilty_counts:Vec<usize>,
-    pub false_report_counts:Vec<usize>
+    pub false_report_counts:Vec<usize>,
+    pub observed_counts:Vec<usize>
 }
 
 impl Reputation {
@@ -216,7 +217,8 @@ impl Reputation {
         let num_agents = params.n;
         Reputation {
             guilty_counts: vec![0usize;num_agents],
-            false_report_counts: vec![0usize;num_agents]
+            false_report_counts: vec![0usize;num_agents],
+            observed_counts:vec![0usize;num_agents]
         }
     }
 
@@ -225,17 +227,23 @@ impl Reputation {
         let num_agents = params.n;
         let is_guilty = vec![false;num_agents];
         let mut is_guilties = vec![is_guilty;rounds];
-
+        let is_false_reported = vec![false;num_agents];
+        let mut is_false_reporteds = vec![is_false_reported;rounds];
         ledger.events.iter()
                 .for_each(|event| {
                     match event.kind {
                         EventType::Judge {observer,observed, is_guilty} => {
                             if is_guilty && !is_guilties[event.round][observed] {
                                 self.guilty_counts[observed] += 1;
+                                self.observed_counts[observed] += 1;
                                 is_guilties[event.round][observed] = true;
                             }
                             if !is_guilty {
                                 self.false_report_counts[observer] += 1;
+                            } 
+                            if !is_guilty && !is_false_reporteds[event.round][observed]{
+                                self.observed_counts[observed] += 1;
+                                is_false_reporteds[event.round][observed] = true
                             }
                         },
                         _ => {}

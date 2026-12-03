@@ -1,6 +1,6 @@
 use honest_detection::experiment::{run_seeds};
 use honest_detection::{Mode, Params};
-use honest_detection::ledger::{Ledger, Reputation};
+use honest_detection::ledger::Reputation;
 
 #[derive(Debug, Clone)]
 pub struct Result {
@@ -28,18 +28,25 @@ fn main()  {
             mean_harms:mean_harms };
         println!("mode:{:?}, result: {:?}", mode, result);
         results.push(result);
-        let mut sum_guilty_count =0.0;
+        let mut sum_guilty_ratio = 0.0;
         let mut sum_false_report_count = 0.0;
         for ledger in ledgers {
             let mut reputation = Reputation::new(&params);
             reputation.verify(&ledger, &params);
-            sum_guilty_count += reputation.guilty_counts.iter().map(|x| *x as f64).sum::<f64>();
-            sum_false_report_count += reputation.false_report_counts.iter().map(|x| *x as f64). sum::<f64>();
+            // 通報された回数が1以上の人だけ、「通報された中で本物だった割合」を出して平均する
+            let ratios: Vec<f64> = reputation.guilty_counts.iter()
+                .zip(reputation.observed_counts.iter())
+                .filter(|(_, observed)| **observed > 0)
+                .map(|(guilty, observed)| *guilty as f64 / *observed as f64)
+                .collect();
+            if !ratios.is_empty() {
+                sum_guilty_ratio += ratios.iter().sum::<f64>() / ratios.len() as f64;
+            }
+            sum_false_report_count += reputation.false_report_counts.iter().map(|x| *x as f64).sum::<f64>() / params.n as f64;
             reputations.push(reputation);
         }
-        // println!("mode:{:?}, reputation: {:?}", mode, mean_reputation);
-        println!("mode:{:?}, sum_guilty_count: {:?}", mode, sum_guilty_count/ params.n as f64 / params.epochs as f64);
-        println!("mode:{:?}, sum_false_report_count: {:?}", mode, sum_false_report_count/ params.n as f64 / params.epochs as f64);
+        println!("mode:{:?}, mean_guilty_ratio: {:?}", mode, sum_guilty_ratio / sample_num as f64);
+        println!("mode:{:?}, mean_false_report_count: {:?}", mode, sum_false_report_count / sample_num as f64);
 
         all_reputations.push(reputations);
     }
