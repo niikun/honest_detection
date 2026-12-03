@@ -1,5 +1,6 @@
 use honest_detection::experiment::{run_seeds};
-use honest_detection::{Mode};
+use honest_detection::{Mode, Params};
+use honest_detection::ledger::{Ledger, Reputation};
 
 #[derive(Debug, Clone)]
 pub struct Result {
@@ -11,18 +12,35 @@ pub struct Result {
 
 fn main()  {
     let modes:[Mode;3] = [Mode::None, Mode::Immediate, Mode::Retro];
-    let results:Vec<Result> = Vec::new();
-    let results: Vec<Result> = modes.iter().map(|mode| {
-        let (violated_vec,report_false_vec, harms_vec) = run_seeds(mode); 
+    let mut results:Vec<Result> = Vec::new();
+    let params = Params::default();
+    let mut all_reputations:Vec<Vec<Reputation>> = Vec::new();
+    for mode in modes {
+        let (violated_vec,report_false_vec, harms_vec, ledgers) = run_seeds(&mode); 
         let sample_num = violated_vec.len();
         let violated_rate = violated_vec.iter().sum::<f64>() / sample_num as f64;
         let report_false_rate = report_false_vec.iter().sum::<f64>() / sample_num as f64;
         let mean_harms = harms_vec.iter().sum::<f64>() / sample_num as f64;
-        Result{mode:mode.clone(),
+        let mut reputations:Vec<Reputation> = Vec::new();
+        let result = Result{mode:mode.clone(),
             violated_rate:violated_rate,
             report_false_rate:report_false_rate,
-            mean_harms:mean_harms }
-            })
-        .collect();
-    println!("results: {:?}", results);
+            mean_harms:mean_harms };
+        println!("mode:{:?}, result: {:?}", mode, result);
+        results.push(result);
+        let mut sum_guilty_count =0.0;
+        let mut sum_false_report_count = 0.0;
+        for ledger in ledgers {
+            let mut reputation = Reputation::new(&params);
+            reputation.verify(&ledger, &params);
+            sum_guilty_count += reputation.guilty_counts.iter().map(|x| *x as f64).sum::<f64>();
+            sum_false_report_count += reputation.false_report_counts.iter().map(|x| *x as f64). sum::<f64>();
+            reputations.push(reputation);
+        }
+        // println!("mode:{:?}, reputation: {:?}", mode, mean_reputation);
+        println!("mode:{:?}, sum_guilty_count: {:?}", mode, sum_guilty_count/ params.n as f64 / params.epochs as f64);
+        println!("mode:{:?}, sum_false_report_count: {:?}", mode, sum_false_report_count/ params.n as f64 / params.epochs as f64);
+
+        all_reputations.push(reputations);
+    }
 }

@@ -5,8 +5,8 @@ use crate::{Agent, Agents};
 use crate::{Params, Mode, Observes, ReportStates, ReportState, Actions, Action, round, get_harms, get_report_reward};
 use crate::ledger::{Ledger, Event, make_report_event, make_judge_event, make_reward_event};
 
-pub fn run(mode:&Mode, seed:u64) ->(Agents, Vec<Actions>, Vec<ReportStates>, Ledger){
-    let mut params = Params::default();
+pub fn run(mode:&Mode, seed:u64, params:&Params) ->(Agents, Vec<Actions>, Vec<ReportStates>, Ledger){
+    let mut params = params.clone();
     params.mode = mode.clone();
     params.seed = seed;
     let mut rng = StdRng::seed_from_u64(seed);
@@ -40,17 +40,18 @@ pub fn run(mode:&Mode, seed:u64) ->(Agents, Vec<Actions>, Vec<ReportStates>, Led
     (agents, all_actions, all_report_states, ledger)
 }
 
-pub fn run_seeds(mode:&Mode)->(Vec<f64>, Vec<f64>, Vec<f64>){
+pub fn run_seeds(mode:&Mode)->(Vec<f64>, Vec<f64>, Vec<f64>, Vec<Ledger>){
     let params = Params::default();
     let _seeds:Vec<i32> = Vec::new();
     let mut all_mean_violated = Vec::new();
     let mut all_mean_report_false = Vec::new();
     let mut all_mean_harms = Vec::new();
+    let mut all_ledgers: Vec<Ledger> = Vec::new();
     for i in 0..20 {
         let mut count_violated = 0;
         let mut count_report_false = 0;
         let mut total_harms:f64 = 0.0;
-        let (_agents, all_actions, all_report, _ledger) =  run(&mode,i);
+        let (_agents, all_actions, all_report, ledger) =  run(&mode,i, &params);
         all_actions.iter().for_each(|actions| {
             for action in actions.actions.iter(){
                 if action == &Action::Violated{
@@ -71,8 +72,9 @@ pub fn run_seeds(mode:&Mode)->(Vec<f64>, Vec<f64>, Vec<f64>){
         all_mean_violated.push(count_violated as f64/record_num / params.n as f64 );
         all_mean_report_false.push(count_report_false as f64/record_num / params.n as f64);        
         all_mean_harms.push(total_harms as f64/record_num);
+        all_ledgers.push(ledger);
     }
-    (all_mean_violated, all_mean_report_false, all_mean_harms)
+    (all_mean_violated, all_mean_report_false, all_mean_harms, all_ledgers)
 }
 
 #[cfg(test)]
@@ -82,7 +84,7 @@ mod tests{
     #[test]
     fn test_run_n() {
         let mode = Mode::Retro;
-        let (all_mean_violated, all_mean_report_false, all_mean_harms) = run_seeds(&mode);
+        let (all_mean_violated, all_mean_report_false, all_mean_harms, _) = run_seeds(&mode);
         println!("violated_rate:     {:?}", all_mean_violated);
         println!("report_false_rate: {:?}", all_mean_report_false);
         println!("all_harms_rate:    {:?}", all_mean_harms );

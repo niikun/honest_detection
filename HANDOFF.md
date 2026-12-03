@@ -1,6 +1,6 @@
 # honest_detection 学習ハンドオフ
 
-作成: 2026-10-28 / 最終更新: 2026-12-02
+作成: 2026-10-28 / 最終更新: 2026-12-03
 目的: 検知共有×評判ネットワークのシミュレーションを**一から作り**、Rust（型・所有権・テスト）と設計力を身につける。最終的に Axum API + Lovable(React) まで（期限 2026-12-31）。
 関連: 秘書ノート `topics/verifiable-detection-reward-network.md`（構想）/ `topics/honest-detection-rust-api-roadmap.md`（ロードマップ）
 
@@ -300,9 +300,17 @@
   - つまずきと解決: ①最初の版は `Params::default()` から人数を取り、`&mut self` を使わず、`is_guilty` の重複除去もなかった → `&Params` を受け取る形に ②**`{` `}` のずれで `false_report_counts` を増やす `if !is_guilty` が `if is_guilty && ...` の中に入り、一度も増えなかった**（`cargo test` は27件成功のまま。テストが無いと見えない。罰0件・罰2件のときと同じ）
   - 済（12/2）: 上の穴は塞いだ。`test_reputation_verify` を `epochs = 3` にし、別ラウンドの同じ人の犯罪を数える（`guilty_counts[2] = 3`、`false_report_counts[3] = 2`）。`observed` だけの重複除去なら落ちる（`cargo test` 28件成功）
   - 任意: `let mut is_guilty = vec![...]` の `mut` は不要。外側の `is_guilty`（`Vec<bool>`）と `match` の中の `is_guilty`（`Judge` のフィールド）が同名で読み違えやすい
+- 2026-12-03: **評判を `main` につないだ（mode ごとに世界（シード）ごとの `Reputation`）**（`cargo test` 28件成功。`src/experiment.rs`・`src/main.rs` は未コミット）
+  - 決まったこと: ①**評判は最後に1回、台帳から計算する**（毎ラウンドではない）②**呼ぶ側（`main`）が `Reputation::new` / `verify` を呼ぶ**（`run` の戻り値が4つ組で増やしたくない／評判は台帳だけで計算できる／Axum では台帳だけ持つ場面がある）③**`Reputation` は世界ごとに1つ**（20シードは別の世界。シード3 の 5番とシード7 の 5番は別人なので、1つの `Reputation` に積み重ねると `guilty_counts[5]` が何の数字か分からなくなる）④`run` は `&Params` で借りて**中で `clone`** する（`round` / `get_reward` が `&mut Params` を書き換える。`Mode::None` で `r_imm = 0.0`）。`return` する案は戻り値が5つ組になり、渡した `params` と返る `params` が違うので不採用。呼ぶ側の `params` はそのまま残る ⑤`verify` が本当に必要なのは `n` だけかもしれない（`epochs` は `Event` の最大の `round` + 1 から分かる）。台帳だけ持つ別の人（API）が使う場面で効く。**未決**
+  - 済: `run(mode, seed, &Params)`、`run_seeds` が `Vec<Ledger>` も返す、`main` が mode ごとに台帳ごとの `Reputation` を作り、`Vec<Vec<Reputation>>` に貯める。mode ごとに全体の合計を `n` と `epochs` で割って出す
+  - 出力と表の突き合わせ: immediate で `false_report_counts` が約10倍（1450〜1520 vs none の130〜160）。`report_false_rate`（0.498 vs 0.012）と同じ向き。台帳から数えた値とシミュレーションの値が整合しており、`verify` は信用してよい
+  - **答えかけの問い（未修正の誤り）**: `main` の `sum_guilty_count` / `sum_false_report_count` は、20冊分を足して `n * epochs` で割っていて、**シード数（20）で割っていない**。1人・1ラウンドあたりの偽通報は最大1なのに immediate が 9.86（20で割ると 0.49 で `report_false_rate` の 0.498 とほぼ一致）。足している台帳の数と割っている数を見比べる
+  - 残る点: ①`run_seeds` が中で `Params::default()` を作り、`main` も別の `Params::default()`（`n` や `epochs` を変えると食い違う。11/16 と同じ落とし穴。`run_seeds` が `&Params` を受け取れば解決）②`main` の `let mut params` の `mut` は不要 ③`Result` 構造体のフィールドが読まれず警告（`println!` のみ）
 - 次の一歩（フェーズB 評判）:
-  1. `git add` / `commit` / `push`（本人）
-  2. 決まった（12/2）: **評判は最後に1回、台帳から計算する**（毎ラウンドではない）。**答えかけの問い**: `run` はすでに `Ledger` を返している。`Reputation::new` / `verify` を呼ぶのは `run` の中か、呼ぶ側（`main` など）か
+  1. 上の「答えかけの問い」に答える（シード数で割る）→ 直したら none / immediate / retro で 犯罪歴・虚言癖の値を見比べて、`Note.md` ではなく HANDOFF に1〜2行の考察（retro は違反が減るのに、犯罪歴はどうなっているか）
+  2. `run_seeds` に `&Params` を渡す（任意・食い違い防止）
+  3. `git add` / `commit` / `push`（本人）
+  4. その先: 評判を使う口（重みを決めて1つにまとめるか、API で2つのまま返すか）→ Axum の最初の口（フェーズC）
   - 飛ばした（2026-12-01 本人の判断）: 残りのテスト2通り（書き換えなし `(None, true)`／全部作り直し `(None, false)`）。戻るなら「`events` も `hashes` も矛盾なく作り直された台帳をテストでどう用意するか」から
   - （任意）評判を `Judge` から数えるなら、台帳に `Reward` を書く意味は何か（11/17 の決定7の照合用？）
   - 任意: `make_reward_event` の `zip` の前に長さの `assert_eq!`。`run` の `ledger.append` の `zip` の前に `reports.len() == judges.len()` の `assert_eq!`（`Report` 1件につき `Judge` 1件）。`Judge.is_guilty` と `ReportState` の一致の `assert!`（11/26 後半、`Verify` を差し替える時の備え）
