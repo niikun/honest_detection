@@ -4,8 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+axum = "0.8.9"
 rand = "0.10.3"
 sha2 = "0.11.2"
+tokio = "1.54.1"
 
 [dev-dependencies]
 approx = "0.5.1"

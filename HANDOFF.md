@@ -1,6 +1,6 @@
 # honest_detection 学習ハンドオフ
 
-作成: 2026-10-28 / 最終更新: 2026-12-03
+作成: 2026-10-28 / 最終更新: 2026-12-04
 目的: 検知共有×評判ネットワークのシミュレーションを**一から作り**、Rust（型・所有権・テスト）と設計力を身につける。最終的に Axum API + Lovable(React) まで（期限 2026-12-31）。
 関連: 秘書ノート `topics/verifiable-detection-reward-network.md`（構想）/ `topics/honest-detection-rust-api-roadmap.md`（ロードマップ）
 
@@ -311,7 +311,20 @@
   - 結果（通報された中で本物だった割合、通報された人だけの平均）: None 0.45 / Immediate 0.47 / Retro 0.39。**3条件でほぼ同じ**。`false_report_counts`（1人あたり）は None 138 / Immediate 1479 / Retro 223
   - つまずき: ①`vec![is_guilty; rounds]` を2回書いて `is_guilty` が move 済み（偽通報の表は `is_false_reported` を渡す）②`main.rs` の書きかけ（`let` だけの行、未宣言の `guilty_counts`）はClaudeが直した
   - **保留（本流ではない、12/3 本人の判断）**: 割合が3条件でほぼ同じ理由。調べた結果だけ残す: `is_guilty` は「通報者が実際に見た（`See`＝相手が違反かつ `detect_p` に当たった）」。None・Immediate は通報が見たかどうかと無関係で、割合 ≈ 0.97×0.5 ≈ 0.49（実測 0.48/0.49）。Retro は探索（ε）の偽通報が残り 0.41（概算）。末尾20%に絞っても同じ。再開するなら `false_report_counts` を割る分母（偽通報は通報した側の数）から
-- 次の一歩（フェーズB 評判）:
+- 2026-12-04: **フェーズB（評判）は区切り。フェーズC（Axum）に入り、共有状態の準備まで**（`cargo test` 28件成功。`Cargo.toml`・`Cargo.lock`・`examples/` は未コミット。`src/` はコミット済み `c9ebdd2`）
+  - 決まったこと: ①**評判は2つ（実際は `guilty_counts`・`false_report_counts`・`observed_counts` の3つ）のまま返す**。重みを今決めると元の情報が消える。割合などの合成は受け取る側（Lovable）でできる ②**台帳は全員で共有する＝Axum の共有状態に1つ持つ**（リクエストごとにハンドラが別々に動くので、同じ台帳を見る）。共有状態は `'static`（借りる形ではなく、`Arc` で持つ。11/23 の lifetime の話） ③**`Arc<RwLock<_>>`**: 読む人（評判を見る）が多く、書く人（`append`）は少ないので `Mutex`（読む人も1人ずつ）より `RwLock`（`read()` は同時に何人でも、`write()` は1人だけ）
+  - 済: `examples/` を作った（`src/` と同じ階層。`.rs` 1つが独立した実行ファイル、`cargo run --example 名前`、`[dependencies]` も `[dev-dependencies]` も使える）。`examples/test_arc.rs` で `Arc<RwLock<i32>>` を4スレッドで試した（Book 16章の `Mutex` の例から `RwLock` に）。`Cargo.toml` に `axum = "0.8.9"`・`tokio = "1.54.1"` を追加（入れる前に作者とダウンロード数を確認する約束）。`examples/test_axum.rs` は axum の Hello World
+  - 腑に落ちたこと（デッドロック）: **`let r = counter.read().unwrap();` と変数に入れたまま `counter.write()` を呼ぶと止まる**。ガードは変数が使えなくなる `}` まで手放されず、`write()` は「読んでいる人が全員いなくなるまで待つ」ので、読んでいる人の中に自分（`r`）がいて自分を待ち続ける。`println!("{:?}", counter.read().unwrap())` は**テンポラリ**で、文末の `;` でガードが捨てられるので止まらない。直し方は `drop(r)` か、`{ }` で囲む（本人は `drop(r)` で試して動いた）。台帳でも、ハンドラで `read()` の結果を持ったまま `append`（`write()`）を呼ぶと止まる。`read()` / `write()` は `Result`（スレッドが `panic` するとロックが poisoned になる）。**`async` のハンドラではロックを持ったまま `.await` をまたがない**（読み終わったらすぐ手放す）
+  - **今の状態（未解決）**: `cargo build --example test_axum` が `The default runtime flavor is multi_thread, but the rt-multi-thread feature is disabled.` で失敗。`tokio = "1.54.1"` に **`features`**（`rt-multi-thread` と `macros`、または `full`）が要る。axum の README の Hello World の `Cargo.toml` を見る
+  - **答えかけの問い**: 共有状態の `Arc<RwLock<...>>` に `Ledger` だけを入れるか、人数 `n`（`Reputation::verify` の引数）も一緒に持つか。`n` は書き換わるものか、台帳と一緒に決まるものか。（12/3 の未決: `verify` が本当に必要なのは `n` だけかもしれない。`epochs` は `Event` の最大 `round` + 1）
+  - 調べる場所: axum リポジトリの `examples/`（`State` で共有状態を受け取る例）、docs.rs の `axum::extract::State`
+- 次の一歩（フェーズC Axum の最初の口）:
+  1. `tokio` に `features` を足して `test_axum` を動かし、ブラウザか `curl` で `Hello, World!` を確かめる
+  2. 上の「答えかけの問い」に答える（共有状態に何を入れるか）
+  3. 最小の口: `Ledger` を作って `Arc<RwLock<_>>` で共有し、エージェント番号を受け取って `Reputation` を返す（`GET`）。JSON で返すなら `serde`（要確認）
+  4. `git add` / `commit` / `push`（本人）
+  - 評判の残り（任意）: `run_seeds` に `&Params` を渡す（`main` と `run_seeds` で `Params` が食い違うのを防ぐ）
+  - （以下は前の「次の一歩（フェーズB）」の残り。参考）
   1. 12/3 前半の「シード数で割る」は `main` を `sample_num` で割る形に直した。→ 直したら none / immediate / retro で 犯罪歴・虚言癖の値を見比べて、`Note.md` ではなく HANDOFF に1〜2行の考察（retro は違反が減るのに、犯罪歴はどうなっているか）
   2. `run_seeds` に `&Params` を渡す（任意・食い違い防止）
   3. `git add` / `commit` / `push`（本人）
