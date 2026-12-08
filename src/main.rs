@@ -1,6 +1,13 @@
+use std::sync::{Arc, RwLock};
+use axum::{
+    extract::State,
+    routing::get,
+    Router,
+};
 use honest_detection::experiment::{run_seeds};
 use honest_detection::{Mode, Params};
-use honest_detection::ledger::Reputation;
+use honest_detection::ledger::{Ledger, Reputation};
+
 
 #[derive(Debug, Clone)]
 pub struct Result {
@@ -8,6 +15,18 @@ pub struct Result {
     violated_rate:f64,
     report_false_rate:f64,
     mean_harms:f64,
+}
+
+pub struct LedgerState {
+    ledger: Ledger,
+    params: Params
+}
+
+impl LedgerState  {
+    pub fn new(ledger: Ledger, params: Params) -> Arc<RwLock<Self>>{
+        Arc::new(
+            RwLock::new(LedgerState{ledger:ledger, params:params}))
+    }
 }
 
 fn main()  {
@@ -44,10 +63,20 @@ fn main()  {
             }
             sum_false_report_count += reputation.false_report_counts.iter().map(|x| *x as f64).sum::<f64>() / params.n as f64;
             reputations.push(reputation);
+
+            let shared_state = LedgerState::new(ledger, params);
+            let app: Router<Arc<RwLock<LedgerState>>> = Router::new()
+                    .route("/",get(|| async {params.n}))
+                    .with_state(shared_state);
         }
         println!("mode:{:?}, mean_guilty_ratio: {:?}", mode, sum_guilty_ratio / sample_num as f64);
         println!("mode:{:?}, mean_false_report_count: {:?}", mode, sum_false_report_count / sample_num as f64);
 
-        all_reputations.push(reputations);
+        all_reputations.push(reputations)
     }
+    
 }
+
+async fn handler(
+    State(state):State<Arc<RwLock<LedgerState>>>
+){}
