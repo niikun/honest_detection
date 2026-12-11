@@ -2,6 +2,7 @@ use std::sync::{Arc, RwLock};
 use axum::{
     extract::State,
     routing::get,
+    routing::post,
     Router,
 };
 use honest_detection::experiment::{run_seeds};
@@ -18,8 +19,8 @@ pub struct Result {
 }
 
 pub struct LedgerState {
-    ledger: Ledger,
-    params: Params
+    pub ledger: Ledger,
+    pub params: Params
 }
 
 impl LedgerState  {
@@ -29,11 +30,13 @@ impl LedgerState  {
     }
 }
 
-fn main()  {
+#[tokio::main]
+async fn main()  {
     let modes:[Mode;3] = [Mode::None, Mode::Immediate, Mode::Retro];
     let mut results:Vec<Result> = Vec::new();
     let params = Params::default();
     let mut all_reputations:Vec<Vec<Reputation>> = Vec::new();
+    let mut ledger_retro_zero = Ledger::new();
     for mode in modes {
         let (violated_vec,report_false_vec, harms_vec, ledgers) = run_seeds(&mode); 
         let sample_num = violated_vec.len();
@@ -45,11 +48,12 @@ fn main()  {
             violated_rate:violated_rate,
             report_false_rate:report_false_rate,
             mean_harms:mean_harms };
-        println!("mode:{:?}, result: {:?}", mode, result);
+        // println!("mode:{:?}, result: {:?}", mode, result);
         results.push(result);
         let mut sum_guilty_ratio = 0.0;
         let mut sum_false_report_count = 0.0;
-        for ledger in ledgers {
+        for (i, ledger) in ledgers.iter().enumerate() {
+            let params = params.clone();
             let mut reputation = Reputation::new(&params);
             reputation.verify(&ledger, &params);
             // 通報された回数が1以上の人だけ、「通報された中で本物だった割合」を出して平均する
@@ -63,20 +67,34 @@ fn main()  {
             }
             sum_false_report_count += reputation.false_report_counts.iter().map(|x| *x as f64).sum::<f64>() / params.n as f64;
             reputations.push(reputation);
-
-            let shared_state = LedgerState::new(ledger, params);
-            let app: Router<Arc<RwLock<LedgerState>>> = Router::new()
-                    .route("/",get(|| async {params.n}))
-                    .with_state(shared_state);
+            if mode == Mode::Retro && i== 0{
+                ledger_retro_zero = ledger.clone();
+            }
+            
         }
-        println!("mode:{:?}, mean_guilty_ratio: {:?}", mode, sum_guilty_ratio / sample_num as f64);
-        println!("mode:{:?}, mean_false_report_count: {:?}", mode, sum_false_report_count / sample_num as f64);
-
-        all_reputations.push(reputations)
+        // println!("mode:{:?}, mean_guilty_ratio: {:?}", mode, sum_guilty_ratio / sample_num as f64);
+        // println!("mode:{:?}, mean_false_report_count: {:?}", mode, sum_false_report_count / sample_num as f64);
+        all_reputations.push(reputations);
     }
-    
+    let shared_state = LedgerState::new(ledger_retro_zero.clone(), params.clone());
+                let app = Router::new()
+                        .route("/",get(read_handler))
+                        .route("/post",post(write_handler))
+                        .with_state(Arc::clone(&shared_state));
+                let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+                axum::serve(listener, app).await.unwrap();
 }
 
-async fn handler(
+async fn read_handler(
     State(state):State<Arc<RwLock<LedgerState>>>
-){}
+) -> String {
+    let current_state = state.read().unwrap();
+    let events = current_state.ledger.read();
+    events.iter().map(|e|e.round.to_string()).collect::<String>().to_string()
+}
+
+async fn write_handler(
+    State(state):State<Arc<RwLock<LedgerState>>>
+) {
+
+}

@@ -318,6 +318,12 @@
   - **今の状態（未解決）**: `cargo build --example test_axum` が `The default runtime flavor is multi_thread, but the rt-multi-thread feature is disabled.` で失敗。`tokio = "1.54.1"` に **`features`**（`rt-multi-thread` と `macros`、または `full`）が要る。axum の README の Hello World の `Cargo.toml` を見る
   - **答えかけの問い**: 共有状態の `Arc<RwLock<...>>` に `Ledger` だけを入れるか、人数 `n`（`Reputation::verify` の引数）も一緒に持つか。`n` は書き換わるものか、台帳と一緒に決まるものか。（12/3 の未決: `verify` が本当に必要なのは `n` だけかもしれない。`epochs` は `Event` の最大 `round` + 1）
   - 調べる場所: axum リポジトリの `examples/`（`State` で共有状態を受け取る例）、docs.rs の `axum::extract::State`
+- 2026-12-10: **`test_axum.rs` をレビュー**（`cargo check --example test_axum` はコンパイルエラー1件）。`tokio` の features は解決済みで、`State` で共有状態を渡すところまで来ている
+  - エラー: `old_num + 100u32`（`old_num` は `RwLockWriteGuard<TestState>` で数ではない。`+` が無い）。ガードは `*` か `.` で中身（`TestState.num`）に届く。`let mut old_num` は付け替えではなく中身の書き換えなので `mut` の意味も違う（Book 15 章 Deref）
+  - 気づき: ①`read_handler` なのに `write()` を呼んでいる（名前と中身が逆。読むだけなら `read()`）②未使用 import `rejection::StringRejection` ③空の `write_handler`
+  - 問い（未回答）: `/` にアクセスするたびに返す値はどうなってほしいか。毎回 100 か、増えていくか。増えるなら `read()` と `write()` のどちらが要るか
+- 2026-12-10（後半）: **`test_axum.rs` が動いた**。`GET /` は `read()` で値を返し、`POST /post` は `write()` で +500。curl で 100 → POST → 600 を確認（予想どおり）。`with_state` は `Router` 全体に1回。残り: `read_handler` の不要な `mut`
+  - 問い（未回答）: 本物のAPIで、GET と POST に当たるものは何か（台帳の `append` と評判の読み出しはどちらか）
 - 次の一歩（フェーズC Axum の最初の口）:
   1. `tokio` に `features` を足して `test_axum` を動かし、ブラウザか `curl` で `Hello, World!` を確かめる
   2. 上の「答えかけの問い」に答える（共有状態に何を入れるか）
