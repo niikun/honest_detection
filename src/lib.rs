@@ -4,6 +4,7 @@ pub mod agent;
 use agent::{Agent,Agents, Qvalue, Qreport};
 pub mod experiment;
 pub mod ledger;
+pub mod api;
 
 #[derive(Debug, Clone)]
 pub struct Params {

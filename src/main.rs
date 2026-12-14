@@ -1,12 +1,6 @@
-use std::sync::{Arc, RwLock};
-use axum::{
-    extract::State,
-    routing::get,
-    routing::post,
-    Router,
-};
 use honest_detection::experiment::{run_seeds};
 use honest_detection::{Mode, Params};
+use honest_detection::api::{router, LedgerState};
 use honest_detection::ledger::{Ledger, Reputation};
 
 
@@ -16,18 +10,6 @@ pub struct Result {
     violated_rate:f64,
     report_false_rate:f64,
     mean_harms:f64,
-}
-
-pub struct LedgerState {
-    pub ledger: Ledger,
-    pub params: Params
-}
-
-impl LedgerState  {
-    pub fn new(ledger: Ledger, params: Params) -> Arc<RwLock<Self>>{
-        Arc::new(
-            RwLock::new(LedgerState{ledger:ledger, params:params}))
-    }
 }
 
 #[tokio::main]
@@ -76,25 +58,11 @@ async fn main()  {
         // println!("mode:{:?}, mean_false_report_count: {:?}", mode, sum_false_report_count / sample_num as f64);
         all_reputations.push(reputations);
     }
-    let shared_state = LedgerState::new(ledger_retro_zero.clone(), params.clone());
-                let app = Router::new()
-                        .route("/",get(read_handler))
-                        .route("/post",post(write_handler))
-                        .with_state(Arc::clone(&shared_state));
-                let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
-                axum::serve(listener, app).await.unwrap();
-}
-
-async fn read_handler(
-    State(state):State<Arc<RwLock<LedgerState>>>
-) -> String {
-    let current_state = state.read().unwrap();
-    let events = current_state.ledger.read();
-    events.iter().map(|e|e.round.to_string()).collect::<String>().to_string()
-}
-
-async fn write_handler(
-    State(state):State<Arc<RwLock<LedgerState>>>
-) {
-
+    // サーバーに載せる台帳は retro の1冊目（シード0）だけ。シミュレーションが全部終わってから1回だけ起動する。
+    // 認証の無い POST /events があるので、自分のPCからだけ見える 127.0.0.1 で待ち受ける。
+    let shared_state = LedgerState::new(ledger_retro_zero, params);
+    let app = router(shared_state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+    println!("listening on http://127.0.0.1:3000  (GET /reputations, /reputation/{{id}}, /head, /verify?hash=.., POST /events)");
+    axum::serve(listener, app).await.unwrap();
 }

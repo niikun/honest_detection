@@ -1,13 +1,14 @@
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use crate::{Params, Mode, Observes, Observe, ObserveStatus, ReportStates, ReportState};
 
-#[derive(Debug, Clone, Copy,PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Event{
     pub round:usize,
     pub kind:EventType
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum EventType {
     Report{observer:usize, observed:usize},
     Reward{who:usize, reward:f64},
@@ -38,6 +39,10 @@ impl Ledger{
     }
     pub fn read(&self) -> &[Event] {
         &self.events
+    }
+    /// 最後のハッシュ（全履歴の指紋）。台帳が空なら None。外の人が控える値。
+    pub fn head(&self) -> Option<&[u8]> {
+        self.hashes.last().map(|h| h.as_slice())
     }
     pub fn hash(&self,event:Event, prev_hash:Vec<u8>) -> Vec<u8>{
         let mut hasher = Sha256::new();

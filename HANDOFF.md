@@ -1,6 +1,6 @@
 # honest_detection 学習ハンドオフ
 
-作成: 2026-10-28 / 最終更新: 2026-12-04
+作成: 2026-10-28 / 最終更新: 2026-12-14
 目的: 検知共有×評判ネットワークのシミュレーションを**一から作り**、Rust（型・所有権・テスト）と設計力を身につける。最終的に Axum API + Lovable(React) まで（期限 2026-12-31）。
 関連: 秘書ノート `topics/verifiable-detection-reward-network.md`（構想）/ `topics/honest-detection-rust-api-roadmap.md`（ロードマップ）
 
@@ -324,6 +324,18 @@
   - 問い（未回答）: `/` にアクセスするたびに返す値はどうなってほしいか。毎回 100 か、増えていくか。増えるなら `read()` と `write()` のどちらが要るか
 - 2026-12-10（後半）: **`test_axum.rs` が動いた**。`GET /` は `read()` で値を返し、`POST /post` は `write()` で +500。curl で 100 → POST → 600 を確認（予想どおり）。`with_state` は `Router` 全体に1回。残り: `read_handler` の不要な `mut`
   - 問い（未回答）: 本物のAPIで、GET と POST に当たるものは何か（台帳の `append` と評判の読み出しはどちらか）
+- 2026-12-14: **ここから実装を Claude に依頼した**（本人「このプロジェクトの時間が無くなってしまった」。範囲は「すべて」。原則の例外「本人が『やって』と明示した作業」。**12/14 より前の `src/` は本人の実装**、下の「Claude が書いたもの」は本人の実装ではない）
+  - Claude が書いたもの: `src/api.rs`（新規。`LedgerState`・`router`・ハンドラ・テスト8件）、`src/lib.rs` の `pub mod api;`、`src/ledger.rs` の `head()` と `Event` / `EventType` の `Serialize` / `Deserialize`、`src/main.rs` のサーバー起動部分（`LedgerState` と仮ハンドラを `api.rs` に移した）。`Cargo.toml` に `serde`（derive）・`serde_json`、dev に `tower`（util）・`http-body-util`
+  - できた口: `GET /reputation/{id}`、`GET /reputations`、`GET /head`、`GET /verify?hash=`、`POST /events`（JSON の例: `{"round":2,"kind":{"Report":{"observer":0,"observed":1}}}`）。共有状態は `Arc<RwLock<LedgerState>>`（本人の設計のまま）。サーバーに載せる台帳は retro のシード0
+  - 確認: `cargo test` 36件成功（API は `oneshot` でポートを開かずに確かめた）。**実際に `cargo run` して `curl` で叩く確認はしていない**
+  - 本人の設計から変えた点: 待ち受けを `0.0.0.0` → **`127.0.0.1`**（認証の無い `POST /events` があるので、他のPCから見えないように。Lovable など外からつなぐ時に見直す）
+  - 知っておくこと: ①`POST /events` は認証も照合（`Verify`）も無い。誰でも `Judge` を足せるので、「評判は検証済みイベントだけ」は API の口では守られていない ②足せるのは `round < epochs`・番号 `< n` の範囲だけ（範囲外は評判の計算で添字が外れるため 400） ③評判はリクエストのたびに台帳全体から計算し直す ④起動前に 3 mode × 20シードのシミュレーションが走るので、口が開くまで待つ
+  - 学び直すときの入口（任意）: `api.rs` の `post_event`（`write()` と `validate_event`）と、テストの `call`（ポートを開かずに `Router` を試す）
+- 次の一歩（12/14 以降）:
+  1. `cargo run` → `curl http://127.0.0.1:3000/reputations` で動きを確かめる（本人）
+  2. `git add` / `commit` / `push`（本人）
+  3. その先（任意）: `POST /events` の認証と照合、`serde` の応答を使った画面（Lovable）。CORS の設定が要る可能性がある
+- （以下は 12/14 より前の「次の一歩」。参考として残す）
 - 次の一歩（フェーズC Axum の最初の口）:
   1. `tokio` に `features` を足して `test_axum` を動かし、ブラウザか `curl` で `Hello, World!` を確かめる
   2. 上の「答えかけの問い」に答える（共有状態に何を入れるか）
